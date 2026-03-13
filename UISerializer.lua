@@ -16,6 +16,22 @@ local function serializeValue(value)
 		return { _type = "Enum", enum = tostring(value.EnumType), value = value.Name }
 	elseif t == "Font" then
 		return { _type = "Font", family = value.Family, weight = value.Weight.Name, style = value.Style.Name }
+	elseif t == "ColorSequence" then
+		local keypoints = {}
+		for _, kp in ipairs(value.Keypoints) do
+			table.insert(keypoints, { time = kp.Time, r = kp.Value.R, g = kp.Value.G, b = kp.Value.B })
+		end
+		return { _type = "ColorSequence", keypoints = keypoints }
+	elseif t == "NumberSequence" then
+		local keypoints = {}
+		for _, kp in ipairs(value.Keypoints) do
+			table.insert(keypoints, { time = kp.Time, value = kp.Value, envelope = kp.Envelope })
+		end
+		return { _type = "NumberSequence", keypoints = keypoints }
+	elseif t == "NumberRange" then
+		return { _type = "NumberRange", min = value.Min, max = value.Max }
+	elseif t == "Vector3" then
+		return { _type = "Vector3", x = value.X, y = value.Y, z = value.Z }
 	else
 		return value
 	end
@@ -32,29 +48,135 @@ local function deserializeValue(value)
 		return Color3.new(value.r, value.g, value.b)
 	elseif t == "Vector2" then
 		return Vector2.new(value.x, value.y)
+	elseif t == "Vector3" then
+		return Vector3.new(value.x, value.y, value.z)
 	elseif t == "Rect" then
 		return Rect.new(value.x0, value.y0, value.x1, value.y1)
 	elseif t == "Enum" then
 		return Enum[value.enum][value.value]
 	elseif t == "Font" then
 		return Font.new(value.family, Enum.FontWeight[value.weight], Enum.FontStyle[value.style])
+	elseif t == "ColorSequence" then
+		local keypoints = {}
+		for _, kp in ipairs(value.keypoints) do
+			table.insert(keypoints, ColorSequenceKeypoint.new(kp.time, Color3.new(kp.r, kp.g, kp.b)))
+		end
+		return ColorSequence.new(keypoints)
+	elseif t == "NumberSequence" then
+		local keypoints = {}
+		for _, kp in ipairs(value.keypoints) do
+			table.insert(keypoints, NumberSequenceKeypoint.new(kp.time, kp.value, kp.envelope))
+		end
+		return NumberSequence.new(keypoints)
+	elseif t == "NumberRange" then
+		return NumberRange.new(value.min, value.max)
 	end
 	return value
 end
 
-local PROPS = {
-	"Size", "Position", "AnchorPoint", "AutomaticSize", "SizeConstraint",
-	"BackgroundColor3", "BackgroundTransparency", "BorderSizePixel", "BorderColor3",
-	"ClipsDescendants", "Visible", "ZIndex", "LayoutOrder", "Rotation",
-	"Text", "TextColor3", "TextSize", "TextWrapped", "TextXAlignment",
-	"TextYAlignment", "TextTransparency", "RichText", "FontFace",
-	"Image", "ImageColor3", "ImageTransparency", "ScaleType", "SliceCenter",
-	"CanvasSize", "ScrollBarThickness", "ScrollingDirection",
-	"Color", "Thickness", "LineJoinMode", "ApplyStrokeMode",
-	"PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight",
-	"CornerRadius", "Rotation", "Offset",
-	"Style",
+-- Every property for every UI-related ClassName
+local CLASS_PROPS = {
+	_base = {
+		"Size", "Position", "AnchorPoint", "AutomaticSize", "SizeConstraint",
+		"BackgroundColor3", "BackgroundTransparency", "BorderSizePixel", "BorderColor3",
+		"BorderMode", "ClipsDescendants", "Visible", "ZIndex", "LayoutOrder",
+		"Rotation", "Active", "Selectable",
+	},
+	Frame = { "Style" },
+	ScrollingFrame = {
+		"CanvasSize", "CanvasPosition", "ScrollBarThickness", "ScrollBarImageColor3",
+		"ScrollBarImageTransparency", "ScrollingDirection", "ScrollingEnabled",
+		"ElasticBehavior", "HorizontalScrollBarInset", "VerticalScrollBarInset",
+	},
+	TextLabel = {
+		"Text", "TextColor3", "TextSize", "TextWrapped", "TextXAlignment", "TextYAlignment",
+		"TextTransparency", "TextStrokeColor3", "TextStrokeTransparency", "RichText",
+		"FontFace", "LineHeight", "MaxVisibleGraphemes", "TextTruncate", "TextScaled",
+	},
+	TextButton = {
+		"Text", "TextColor3", "TextSize", "TextWrapped", "TextXAlignment", "TextYAlignment",
+		"TextTransparency", "TextStrokeColor3", "TextStrokeTransparency", "RichText",
+		"FontFace", "LineHeight", "MaxVisibleGraphemes", "TextTruncate", "TextScaled",
+		"AutoButtonColor", "Modal", "Selected", "Style",
+	},
+	TextBox = {
+		"Text", "TextColor3", "TextSize", "TextWrapped", "TextXAlignment", "TextYAlignment",
+		"TextTransparency", "TextStrokeColor3", "TextStrokeTransparency", "RichText",
+		"FontFace", "LineHeight", "PlaceholderText", "PlaceholderColor3",
+		"ClearTextOnFocus", "MultiLine", "TextEditable",
+	},
+	ImageLabel = {
+		"Image", "ImageColor3", "ImageTransparency", "ImageRectOffset", "ImageRectSize",
+		"ResampleMode", "ScaleType", "SliceCenter", "SliceScale", "TileSize",
+	},
+	ImageButton = {
+		"Image", "ImageColor3", "ImageTransparency", "ImageRectOffset", "ImageRectSize",
+		"ResampleMode", "ScaleType", "SliceCenter", "SliceScale", "TileSize",
+		"HoverImage", "PressedImage", "AutoButtonColor", "Modal", "Selected", "Style",
+	},
+	ViewportFrame = {
+		"Ambient", "LightColor", "LightDirection", "CurrentCamera",
+	},
+	VideoFrame = {
+		"Video", "Looped", "Playing", "TimePosition", "Volume",
+	},
+	UICorner = { "CornerRadius" },
+	UIStroke = {
+		"Color", "Thickness", "Transparency", "LineJoinMode", "ApplyStrokeMode", "Enabled",
+	},
+	UIPadding = {
+		"PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight",
+	},
+	UIGradient = {
+		"Color", "Transparency", "Offset", "Rotation", "Enabled",
+	},
+	UIListLayout = {
+		"FillDirection", "HorizontalAlignment", "VerticalAlignment",
+		"SortOrder", "Padding", "Wraps",
+	},
+	UIGridLayout = {
+		"FillDirection", "FillDirectionMaxCells", "HorizontalAlignment", "VerticalAlignment",
+		"SortOrder", "StartCorner", "CellPadding", "CellSize",
+	},
+	UITableLayout = {
+		"FillDirection", "HorizontalAlignment", "VerticalAlignment",
+		"SortOrder", "Padding", "FillEmptySpaceColumns", "FillEmptySpaceRows", "MajorAxis",
+	},
+	UIPageLayout = {
+		"Animated", "Circular", "EasingDirection", "EasingStyle", "GamepadInputEnabled",
+		"Padding", "ScrollWheelInputEnabled", "TouchInputEnabled", "TweenTime",
+		"FillDirection", "HorizontalAlignment", "VerticalAlignment", "SortOrder",
+	},
+	UISizeConstraint = { "MaxSize", "MinSize" },
+	UITextSizeConstraint = { "MaxTextSize", "MinTextSize" },
+	UIAspectRatioConstraint = { "AspectRatio", "AspectType", "DominantAxis" },
+	UIFlexItem = { "FlexMode", "GrowRatio", "ShrinkRatio" },
+	UIScale = { "Scale" },
 }
+
+local function getPropsForInstance(instance)
+	local props = {}
+	local seen = {}
+
+	for _, prop in ipairs(CLASS_PROPS._base) do
+		if not seen[prop] then
+			seen[prop] = true
+			table.insert(props, prop)
+		end
+	end
+
+	local extra = CLASS_PROPS[instance.ClassName]
+	if extra then
+		for _, prop in ipairs(extra) do
+			if not seen[prop] then
+				seen[prop] = true
+				table.insert(props, prop)
+			end
+		end
+	end
+
+	return props
+end
 
 function UISerializer.serialize(instance)
 	local data = {
@@ -64,7 +186,7 @@ function UISerializer.serialize(instance)
 		Children = {}
 	}
 
-	for _, prop in ipairs(PROPS) do
+	for _, prop in ipairs(getPropsForInstance(instance)) do
 		local ok, val = pcall(function() return instance[prop] end)
 		if ok and val ~= nil then
 			data.Properties[prop] = serializeValue(val)
@@ -91,7 +213,7 @@ function UISerializer.load(data, parent)
 		local deserialized = deserializeValue(value)
 		local setOk, err = pcall(function() instance[prop] = deserialized end)
 		if not setOk then
-			warn("UISerializer: Failed to set " .. prop .. " — " .. tostring(err))
+			warn("UISerializer: Failed to set " .. prop .. ": " .. tostring(err))
 		end
 	end
 
